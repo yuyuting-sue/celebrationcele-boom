@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Party popper</title>
+<meta name="description" content="Open your hands for confetti. Make a heart to send hearts. Runs on your camera, nothing is uploaded.">
+<meta property="og:title" content="Party popper">
+<meta property="og:description" content="Open your hands for confetti. Make a heart to send hearts.">
+<meta name="theme-color" content="#3b2a35">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f22a86' d='M16 28C6 20 3 15.500 3 11a7 7 0 0 1 13-3.600A7 7 0 0 1 29 11c0 4.500-3 9-13 17z'/%3E%3C/svg%3E">
+<style>
+:root{--glass:rgba(58,38,50,.26);--line:rgba(255,255,255,.28)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#3b2a35;color:#fff;
+  font:400 15px/1.5 -apple-system,"SF Pro Text",BlinkMacSystemFont,"Helvetica Neue",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+video{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none}
+button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer;position:relative}
+button::after{content:"";position:absolute;inset:-8px 0}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);
+  box-shadow:inset 0 0 0 .5px var(--line),inset 0 1px 0 rgba(255,255,255,.18),0 6px 24px rgba(30,10,25,.14);text-shadow:0 0 6px rgba(0,0,0,.45)}
+
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;
+  padding:24px 24px max(9vh,48px);pointer-events:none}
+#intro>*{pointer-events:auto}
+h1{margin:0;font-family:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Inter,sans-serif;font-weight:300;font-size:clamp(44px,8vw,104px);line-height:1.04;letter-spacing:-.035em}
+#intro p{margin:16px 0 30px;font-size:17px;max-width:27em;text-wrap:balance}
+#go{min-height:46px;padding:0 26px;border-radius:23px;font-size:16px;font-weight:500;transition:background .25s}
+#go:hover{background:rgba(255,255,255,.26)}
+#go:disabled{cursor:default}
+#intro small{margin-top:18px;font-size:13px;max-width:30em;text-wrap:balance}
+@media (max-width:600px){#intro{padding-bottom:max(7dvh,40px)}#intro p{font-size:16px;margin:12px 0 24px}#hint{font-size:14px}}
+@media (max-height:480px){#intro{padding-bottom:20px}h1{font-size:40px}#intro p{margin:8px 0 14px}#intro small{margin-top:10px}}
+#err{margin:18px 0 0!important;padding:12px 18px;border-radius:18px;font-size:15px!important;background:rgba(40,16,32,.72)}
+
+#hint{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);max-width:calc(100% - 32px);
+  padding:6px 14px;border-radius:16px;font-size:13px;font-weight:500;text-align:center;transition:opacity .4s,background .2s}
+#hint.armed{background:rgba(255,255,255,.34)}
+#hint.off{opacity:0}
+.lite .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(58,38,50,.42)}
+#bar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:3px;border-radius:17px;opacity:.88;transition:opacity .4s}
+#bar:hover,#bar:focus-within{opacity:1}
+#modes{display:flex}
+#modes button{height:28px;padding:0 12px;border-radius:14px;font-size:12px;font-weight:500;transition:background .25s}
+#modes button[aria-pressed=true]{background:rgba(255,255,255,.26)}
+#snd{width:32px;height:28px;border-radius:14px;display:grid;place-items:center}
+#snd svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(0,0,0,.4))}
+#snd[aria-pressed=true] .mute,#snd[aria-pressed=false] .wave{display:none}
+#hud{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Party popper view"></canvas>
+<video id="cam" playsinline muted></video>
+<canvas id="hud" aria-hidden="true"></canvas>
+
+<section id="intro">
+  <h1>Open your hands</h1>
+  <p>Make fists and throw your hands open, or clap, for confetti. Make a heart with your hands to send hearts.</p>
+  <button id="go" class="glass">Turn on camera</button>
+  <small id="note">Video stays on this device. Nothing is uploaded.</small>
+  <p id="err" role="alert" hidden></p>
+</section>
+
+<div id="hint" class="glass" role="status" hidden></div>
+<div id="bar" class="glass" hidden>
+  <div id="modes" role="group" aria-label="Confetti type">
+    <button data-m="auto" aria-pressed="true">Alternate</button>
+    <button data-m="color" aria-pressed="false">Color</button>
+    <button data-m="silver" aria-pressed="false">Silver</button>
+  </div>
+  <button id="snd" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.2v3.6h2.4L8 12.8V3.2L4.4 6.2z"/><path class="wave" d="M10.4 6a3 3 0 0 1 0 4M12.3 4.2a5.6 5.6 0 0 1 0 7.6"/><path class="mute" d="m10.8 6.2 3.4 3.6m0-3.6-3.4 3.6"/></svg></button>
+</div>
+
+<script type="module">
+/* ---------- 可调参数 ---------- */
+const CFG = {
+  size: 1.6,            // 纸片大小倍数
+  ribbon: 2,            // 彩带宽度倍数
+  pieces: 1150,         // 一次满力礼炮的纸屑数量
+  max: 5000,            // 同屏上限
+  shutter: 1 / 50,      // 运动模糊快门时间，越大拖影越长
+  closed: 1.24,         // 手指伸展度低于此值算握拳
+  open: 1.56,           // 高于此值算张开
+  direct: true,         // 视频帧直接交给识别线程
+  sceneMs: 90,          // 人像遮罩的最短更新间隔，让出算力给手势
+  sharp: 1.25,          // 渲染清晰度上限，调高更锐利但更吃显卡
+  snap: 1.32,           // 刚从握拳快速弹开时，用这个更低的门槛提前触发
+  armMs: 70,            // 握拳至少保持多久才算蓄力
+  armKeepMs: 800,       // 松开握拳后，多久内张开仍有效
+  cooldownMs: 650,
+  clapGap: 1.25,        // 两手间距小于几个手掌算合掌
+  clapCoolMs: 450,
+  flingHoldMs: 125,     // 快甩判定：握拳需稳定这么久
+  front: .35,           // 有人脸时，飘到人物前方的彩片比例
+  face: .5,             // 其中允许从脸前飘过的概率，其余绕到两侧；0 为完全不挡脸，1 为不避让
+  heart: 1,             // 爱心大小倍数
+  heartCount: 16,       // 每次比心飘出的爱心数量
+  heartLeadMs: 45,      // 比心提前量：按指尖靠拢的速度往前预测这么久，抵消摄像头和识别的延迟
+  fling: .036,          // 快甩判定：手消失后左右两侧各自累计的变化面积，越小越灵敏
+};
+// 手机：减少彩片，识别前先缩小画面（同时保证竖着拿时方向正确）
+const PHONE = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 820;
+if (PHONE) Object.assign(CFG, { pieces: 620, max: 2000, direct: false, sharp: 1.5, sceneMs: 130, heartCount: 12 });
+// 微信、抖音等应用里打开的网页，常常拿不到摄像头
+const INAPP = /MicroMessenger|\bQQ\/|Weibo|aweme|BytedanceWebview|xhsdiscover|FBAN|FBAV|Instagram|\bLine\//i.test(navigator.userAgent);
+const OPEN_OUT = 'This app may block the camera. Tap ··· and choose Open in Browser (在浏览器打开).';
+const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const MODELS = 'https://storage.googleapis.com/mediapipe-models';
+const HAND = MODELS + '/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const FACE = MODELS + '/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+const SEG = MODELS + '/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
+
+const $ = s => document.querySelector(s);
+const R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const G = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.22; // 近似高斯
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const pick = a => a[Math.random() * a.length | 0];
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- WebGL ---------- */
+const cv = $('#gl'), vid = $('#cam');
+const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+if (!gl) { $('#err').hidden = false; $('#err').textContent = 'This browser does not support WebGL2. Please use a recent Chrome, Edge or Safari.'; throw new Error('no webgl2'); }
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, '#version 300 es\nprecision highp float;\n' + s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+// 人像遮罩：z<0 的纸屑被人物挡住，z>0 的落在人物前面
+const OCCLUDE = `
+uniform sampler2D uMask; uniform vec4 uCover; uniform vec2 uRes; uniform float uHasMask; uniform vec4 uBody;
+float occlude(float z){
+  vec2 s = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uRes;
+  vec2 v = uCover.xy + s * uCover.zw; v.x = 1. - v.x;
+  float m = smoothstep(.2, .5, texture(uMask, v).r);
+  if (uHasMask < .5) {   // 遮罩还没算出来时，用头加肩膀的大致轮廓挡住，绝不让彩片露在人前
+    vec2 p = (vec2(s.x*2.-1., 1.-s.y*2.) * vec2(uRes.x/uRes.y, 1.) - uBody.xy) / uBody.zw;
+    float head = length(p * vec2(1.25, .85)), torso = max(abs(p.x) / 1.75, (p.y + 1.) * 2.);
+    m = uBody.z > 0. ? 1. - smoothstep(.95, 1.05, min(head, p.y < -.5 ? torso : 9.)) : 0.;
+  }
+  return 1. - m * (1. - smoothstep(-.08, .1, z));
+}`;
+
+const bg = program(`out vec2 s; void main(){ vec2 p = vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.); s = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0,1); }`, `
+in vec2 s; out vec4 o; uniform sampler2D uVid; uniform vec4 uCover; uniform float uHasVid, uAspect;
+void main(){
+  if(uHasVid > .5){ vec2 v = uCover.xy + s*uCover.zw; v.x = 1.-v.x; o = vec4(texture(uVid, v).rgb, 1); return; }
+  // 开场布景：玫瑰灰的暮色，顶部一束柔光
+  vec2 q = (s - vec2(.5,.12)) * vec2(uAspect,1.);
+  vec3 c = mix(vec3(.80,.66,.68), vec3(.23,.15,.21), smoothstep(0.,1.2,length(q)));
+  o = vec4(c + (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)/160., 1);
+}`);
+
+const conf = program(`
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aVel; layout(location=2) in vec3 aRot;
+layout(location=3) in vec4 aSize; /* 半宽 半高 圆角 透明度 */ layout(location=4) in vec3 aCol;
+uniform float uAspect, uShutter; uniform vec3 uLight;
+out vec2 q; out float t, vz, vSoft, vBlur, vA; flat out vec3 vR; out vec3 col;
+const float D = 3.;
+void main(){
+  vec2 c = vec2(gl_VertexID&1, gl_VertexID>>1)*2.-1.;
+  float s = D/(D-aPos.z);
+  vSoft = clamp(abs(s-1.)*.45, .14, .8);           // 景深：离焦平面越远越虚
+  float pad = 1.+vSoft;
+  q = c*pad;
+  vec3 a = sin(aRot), b = cos(aRot);
+  mat3 rx = mat3(1,0,0, 0,b.x,a.x, 0,-a.x,b.x), ry = mat3(b.y,0,-a.y, 0,1,0, a.y,0,b.y), rz = mat3(b.z,a.z,0, -a.z,b.z,0, 0,0,1);
+  mat3 m = rz*ry*rx;
+  float petal = step(.3, aSize.z);
+  vec3 off = m*vec3(q.x*aSize.x*(1.-petal*.3*c.y), q.y*aSize.y, 0.);      // 花瓣一头略窄
+  vec3 w = aPos + off;
+  vec2 p = w.xy*D/(D-w.z), pc = aPos.xy*s;
+  vec2 v = (aVel.xy + pc*aVel.z/D)*s*uShutter;          // 屏幕空间速度
+  float L = length(v), sz = max(aSize.x,aSize.y)*s;
+  vec2 d = L>1e-5 ? v/L : vec2(0,1);
+  float sg = dot(p-pc,d) >= 0. ? 1. : -1.;
+  p += d*sg*L*.5; t = sg;
+  vBlur = clamp(L/(sz*3.),0.,1.);
+  vA = aSize.w * pow(sz*2./(sz*2.+L), .86) * mix(1.,.72,vSoft);
+  float front = (m*vec3(0,0,1)).z<0.?-1.:1.;
+  vec3 n = m*normalize(vec3(q.x*.25, q.y*.75, 1.))*front;                 // 微卷的纸面，光沿弧面滑过
+  float dif = max(dot(n, normalize(vec3(-.25,.85,.55))),0.);
+  float sp = pow(max(dot(n, normalize(vec3(-.2,.5,1.))),0.), 18.);
+  col = aCol*(front<0.?.88:1.)*(.74+.42*dif)*uLight + sp*.42*uLight;
+  vR = vec3(aSize.z, aSize.y/aSize.x, 0); vz = aPos.z;
+  gl_Position = vec4(p.x/uAspect, p.y, 0, 1);
+}`, OCCLUDE + `
+in vec2 q; in float t, vz, vSoft, vBlur, vA; flat in vec3 vR; in vec3 col; out vec4 o;
+void main(){
+  vec2 h = vec2(1., vR.y), k = abs(q*h) - h + vR.x;
+  float d = length(max(k,0.)) + min(max(k.x,k.y),0.) - vR.x;
+  float e = max(vSoft, fwidth(d)*.7);
+  float a = 1. - smoothstep(-e, e, d);
+  a *= mix(1., 1.-smoothstep(.25,1.,abs(t)), vBlur) * vA * occlude(vz);
+  if(a < .004) discard;
+  o = vec4(col*a, a);
+}`);
+
+const rib = program(`layout(location=0) in vec2 p; layout(location=1) in vec3 d; uniform float uAspect; out vec3 v; out float e; void main(){ v=d; e=float(gl_VertexID&1)*2.-1.; gl_Position=vec4(p.x/uAspect,p.y,0,1);} `,
+  OCCLUDE + `in vec3 v; in float e; uniform vec3 uLight, uTint; out vec4 o; void main(){ float a=v.y*occlude(v.z)*(1.-smoothstep(1.-max(fwidth(e)*1.5,.12),1.,abs(e))); o=vec4(v.x*uTint*uLight*a,a);} `);
+
+// 平面半透明爱心（参考 Photo Booth）：桃粉色，下端更透，叠在一起会变深；越飘越淡、边缘越化开
+const heartP = program(`
+layout(location=0) in vec4 aPos; /* x y z 大小 */ layout(location=1) in vec3 aTurn; /* 倾斜 晕染程度 透明度 */ layout(location=2) in vec3 aCol;
+uniform float uAspect; out vec2 q; flat out float soft, vz, vA; flat out vec3 col;
+void main(){ q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; float s=3./(3.-aPos.z), a=sin(aTurn.x), b=cos(aTurn.x);
+  vec2 p=(aPos.xy+mat2(b,a,-a,b)*q*aPos.w*1.6)*s; soft=aTurn.y; vz=aPos.z; vA=aTurn.z; col=aCol; gl_Position=vec4(p.x/uAspect,p.y,0,1); }`, OCCLUDE + `
+in vec2 q; flat in float soft, vz, vA; flat in vec3 col; out vec4 o;
+float dot2(vec2 v){ return dot(v,v); }
+float sd(vec2 p){ p.x=abs(p.x); if(p.x+p.y>1.) return sqrt(dot2(p-vec2(.25,.75)))-.35355; return sqrt(min(dot2(p-vec2(0,1)),dot2(p-.5*max(p.x+p.y,0.))))*sign(p.x-p.y); }
+void main(){
+  vec2 p=q*1.15; float d=sd(p*1.12+vec2(0,.56))/1.12-.028, w=max(mix(.012,.07,soft),fwidth(d)*.8);
+  float y=smoothstep(-.52,.4,p.y), a=(1.-smoothstep(-w,w,d))*mix(.68,1.,y);
+  float sh=.13*exp(-max(d,0.)*16.)*(1.-soft)*smoothstep(1.,.7,max(abs(q.x),abs(q.y)));       // 一圈极淡的投影，让边缘在浅色背景上也清楚
+  float m=vA*occlude(vz); a*=m; sh*=m*(1.-a); if(a+sh<.004) discard;
+  o=vec4(mix(col*vec3(1.,1.25,.98),col,y)*a+vec3(.25,.03,.12)*sh, a+sh);
+}`);
+
+const tex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); return t; };
+const vidTex = tex(0), maskTex = tex(1);
+const STR = 16, data = new Float32Array(CFG.max * STR), confVAO = gl.createVertexArray(), confBuf = gl.createBuffer();
+gl.bindVertexArray(confVAO); gl.bindBuffer(gl.ARRAY_BUFFER, confBuf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+[[3, 0], [3, 3], [3, 6], [4, 9], [3, 13]].forEach(([n, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STR * 4, o * 4); gl.vertexAttribDivisor(i, 1); });
+const RP = 72, ribVAO = gl.createVertexArray(), ribBuf = gl.createBuffer(), ribData = new Float32Array(RP * 2 * 5);
+gl.bindVertexArray(ribVAO); gl.bindBuffer(gl.ARRAY_BUFFER, ribBuf); gl.bufferData(gl.ARRAY_BUFFER, ribData.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 20, 8);
+const emptyVAO = gl.createVertexArray();
+const HM = 160, HS = 10, heartData = new Float32Array(HM * HS), heartVAO = gl.createVertexArray(), heartBuf = gl.createBuffer();
+gl.bindVertexArray(heartVAO); gl.bindBuffer(gl.ARRAY_BUFFER, heartBuf); gl.bufferData(gl.ARRAY_BUFFER, heartData.byteLength, gl.DYNAMIC_DRAW);
+[[4, 0], [3, 4], [3, 7]].forEach(([n, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, HS * 4, o * 4); gl.vertexAttribDivisor(i, 1); });
+gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+/* ---------- 画面映射（镜像 + 铺满） ---------- */
+// 识别优先：手势延迟变高时自动降低画面开销，恢复后再升回来。[清晰度倍数, 有彩片时的绘制间隔, 遮罩间隔]
+const QUALITY = [[1, 0, 1], [.85, 30, 1.6], [.65, 40, 2.6]];
+let level = 0, lag = 30, levelAt = 0;
+function govern(ms, now) {
+  lag += (ms - lag) * .12; if (now - levelAt < 1500) return;
+  const want = lag > 110 ? 2 : lag > 55 ? Math.max(1, level) : lag < 38 ? 0 : level;
+  if (want !== level) { level += Math.sign(want - level); levelAt = now; document.body.classList.toggle('lite', level > 1); }
+}
+let aspect = 1, cover = [0, 0, 1, 1], hasVid = false, hasMask = false, light = [1, 1, 1];
+function layout() {
+  const d = Math.min(devicePixelRatio || 1, CFG.sharp) * QUALITY[level][0], w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  aspect = w / h;
+  const va = vid.videoWidth ? vid.videoWidth / vid.videoHeight : aspect;
+  const fx = Math.min(1, aspect / va), fy = Math.min(1, va / aspect);
+  cover = [(1 - fx) / 2, (1 - fy) * .35, fx, fy];
+}
+const toWorld = (u, v) => [(((1 - u) - cover[0]) / cover[2] * 2 - 1) * aspect, 1 - 2 * (v - cover[1]) / cover[3]];
+
+/* ---------- 礼炮 ---------- */
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+const COLOR = ['#c23a8a', '#a92f78', '#d977ad', '#e9a9c8', '#f0cddb', '#7a5cc0', '#a48fd6', '#cfae74', '#e6d2ae', '#f8efe8', '#fbf6f2'].map(hex);
+const SILVER = ['#fbf6f1', '#f4ece5', '#e6ddd6', '#ffffff', '#cfc8c4', '#efe3da'].map(hex);
+let ps = [], ribbons = [];
+const head = { x: 0, y: -.02 };   // 头顶位置，由人像遮罩持续更新
+
+// 人脸：tx/ty/w/h 为检测结果，x/y 为平滑后的位置
+const face = { seen: -1e9, tx: 0, ty: 0, x: 0, y: 0, w: .4, h: .4 };
+const hasFace = () => performance.now() - face.seen < 1200;
+const toVideo = (X, Y) => [1 - ((X / aspect + 1) / 2 * cover[2] + cover[0]), (1 - Y) / 2 * cover[3] + cover[1]];
+function readFace(q) {
+  const a = toWorld(q[0], q[1]), b = toWorld(q[2], q[3]);
+  const fresh = !hasFace(), k = fresh ? 1 : .3;
+  face.tx = (a[0] + b[0]) / 2; face.ty = (a[1] + b[1]) / 2;
+  face.w += (Math.abs(a[0] - b[0]) - face.w) * k; face.h += (Math.abs(a[1] - b[1]) - face.h) * k;
+  if (fresh) { face.x = face.tx; face.y = face.ty; }
+  face.seen = performance.now();
+}
+// 从脸往上找头发边缘，作为喷发位置
+function hairTop(w, h) {
+  for (let s = 0, run = 0; s <= 60; s++) {
+    const Y = face.ty + face.h * (1.45 - s / 60 * 1.4), [u, v] = toVideo(face.tx, Y), px = Math.round(u * w), py = Math.round(v * h);
+    run = px >= 0 && px < w && py >= 0 && py < h && mask8[py * w + px] > 150 ? run + 1 : 0;
+    if (run === 3) return Y;
+  }
+  return face.ty + face.h;
+}
+
+function piece(pal, z, small) {
+  const r = Math.random(), s = R(.0062, .0118) * small * CFG.size, petal = r < .84;
+  return { x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, k: R(6, 8.5), vt: R(.34, .72), t: 0,
+    rx: R(6.28), ry: R(6.28), rz: R(6.28), wx: R(4, 11) * (R() < .5 ? -1 : 1), wy: R(2, 7) * (R() < .5 ? -1 : 1), wz: R(-3, 3),
+    w: s * (petal ? R(.65, 1) : r < .94 ? .85 : .4), h: s * (petal ? R(1, 1.45) : r < .94 ? R(.9, 1.2) : R(2.2, 3.4)), round: petal ? R(.6, 1) : .16, c: pick(pal), ph: R(6.28), sw: R(.5, 1.5) };
+}
+let firedAt = -1e9;
+// 人在哪里：侧脸、低头认不出脸时，用头顶位置加上最近一次的脸部大小推算，喷发点始终在身体后面
+const person = () => hasFace() ? face : { x: head.x, y: head.y - face.h * .95, w: face.w, h: face.h };
+function fire(silver, power = 1) {
+  firedAt = performance.now();
+  const pal = silver ? SILVER : COLOR, small = silver ? .82 : 1, n = Math.round(CFG.pieces * power * (calm ? .4 : 1));
+  const known = stage, who = person();
+  // 炸点在人背后、胸口高度：彩片先被身体挡住，再从肩膀两侧和头后面涌出来
+  const cx = who.x, y0 = known ? who.y - who.h * 1.7 : head.y - .2, body = known ? who.w * .8 : .07, wide = clamp(aspect, .62, 1.7);
+  for (let i = 0; i < n; i++) {
+    const p = piece(pal, R(-.75, -.35), small), front = known ? R() < CFG.front : R() < .5;
+    p.pass = R() < CFG.face; p.zt = front ? (R() < .2 ? R(.9, 1.8) : R(.12, .9)) : R(-1.2, -.12);
+    // 扇形喷射：一半向上，一半从身体两侧斜着出来
+    const a = known ? (R() < .42 ? G() * .3 : (R() < .5 ? -1 : 1) * R(.35, 1.25)) : (R() < .3 ? G() * .75 : G() * .2);
+    const reach = known ? .55 + Math.pow(R(), .75) * 2.1 * (.75 + .25 * power) : (.22 + Math.pow(R(), .8) * 2.5);
+    p.x = cx + G() * body; p.y = y0 + G() * .08;
+    p.vx = Math.sin(a) * reach * p.k * (known ? .75 + .45 * wide : wide * .8); p.vy = Math.cos(a) * reach * p.k * (known ? 1.1 : 1); p.vz = 0;
+    p.t = -R(.09) - (R() < .2 ? R(.16) : 0); ps.push(p);
+  }
+  // 彩带：同样从背后射出，拉成弧线后飘落
+  for (let i = 0, m = Math.round((silver ? R(11, 14) : R(3, 5)) * power * (calm ? .5 : 1)); i < m; i++) {
+    const f = (i + .5) / m * 2 - 1, a = f * 1.15 + G() * .1;
+    ribbons.push({ t: -R(.14), x: cx + f * body * .8, y: y0, vx: Math.sin(a) * R(1.3, 1.9) * (.65 + .5 * wide), vy: Math.cos(a) * R(1.6, 2.3) + .25, k: R(4.6, 6), vt: R(.42, .66), w: R(.0032, .006) * CFG.ribbon,
+      ph: R(6.28), c: silver ? [1, .975, .95] : pick([[.9, .5, .72], [.68, .56, .9], [.93, .8, .6], [1, .96, .93]]), z: -.4 });   // 彩带始终在人身后
+  }
+  if (ps.length > CFG.max) ps.splice(0, ps.length - CFG.max);
+  pop(power, silver);
+}
+/* ---------- 爱心 ---------- */
+const HEART = ['#f22a86', '#ee2f88', '#f53b8e', '#e92480'].map(hex);
+let hearts = [];
+// 从比心的手里冒出一颗：大小按手掌算，出生时取手的最新位置，散开着往上飘
+function heart(x, y, unit, wait = 0) {
+  hearts.push({ t: -wait, x, y, ox: G() * unit * .16, oy: R(-.05, .3) * unit, born: false, s: CFG.heart * clamp(unit * .24, .032, .085) * R(.6, 1.2), up: R(.3, .62), vx: G() * .2,
+    ph: R(6.28), sw: R(.04, .1), f: R(1.4, 2.6), tilt: G() * .2, c: pick(HEART), life: R(1.7, 2.7), pass: R() < CFG.face, a: 1, r: 0, w: 0, grow: .5 });
+  if (hearts.length > HM) hearts.shift();
+}
+function love(x, y, unit) {
+  const n = Math.round(CFG.heartCount * (calm ? .4 : 1)), first = 5;
+  for (let i = 0; i < n; i++) heart(x, y, unit, i < first ? i * .03 : .2 + (i - first) * .1);
+  chime();
+}
+function stepHearts(dt) {
+  for (const h of hearts) {
+    h.t += dt; if (h.t < 0) continue;
+    if (!h.born) { h.born = true; if (loveState.on) { h.x = loveState.x; h.y = loveState.y; } h.x += h.ox; h.y += h.oy; }
+    const f = h.t / h.life; let side = 0;
+    if (stage && !h.pass && hasFace()) { const u = (h.x - face.x) / (face.w * .8), v = (h.y - face.y) / face.h; if (Math.abs(u) < 1 && v > -1.3 && v < .8) side = (u < 0 ? -1 : 1) * .55 * (1 - u * u * .5); }   // 一半爱心绕开脸
+    h.x += (h.vx + side + Math.sin(h.t * h.f + h.ph) * h.sw) * dt; h.y += h.up * dt;
+    h.r = h.tilt + Math.sin(h.t * h.f + h.ph) * .09;
+    h.grow = (1 - Math.exp(-h.t * 11) * Math.cos(h.t * 15) * .5) * (1 + f * .22);      // 第一帧就看得见，轻弹一下到位，之后缓缓变大
+    h.a = .93 * Math.pow(1 - f, .85); h.w = clamp(f * 1.3 - .35, 0, 1);                  // 越飘越淡，边缘越化开
+  }
+  hearts = hearts.filter(h => h.t < h.life);
+}
+function step(dt, now) {
+  stepHearts(dt);
+  if (hasFace()) {
+    const e = 1 - Math.exp(-dt * 20); face.x += (face.tx - face.x) * e; face.y += (face.ty - face.y) * e;
+  }
+  const guard = stage && hasFace();
+  for (let i = ps.length; i--;) {
+    const p = ps[i]; p.t += dt; if (p.t < 0) continue;
+    const flat = Math.abs(Math.cos(p.rx)), e = Math.exp(-p.k * dt), speed = Math.min(1, Math.abs(p.vy) / 3);
+    const vt = -p.vt * (1.35 - .65 * flat);                    // 平躺时飘，侧立时坠
+    let wind = (Math.sin(p.y * 2.3 + now * .9 + p.ph) + Math.sin(p.rx) * p.sw) * .17 * (1 - speed);
+    if (guard && !p.pass && p.z > -.1 && p.vy < .5) {   // 人前的彩片绕开头和脸
+      const s = 3 / (3 - p.z), u = (p.x * s - face.x) / (face.w * 1.1), v = (p.y * s - face.y) / face.h;
+      if (Math.abs(u) < 1 && v > -1) wind += (u < 0 ? -1 : 1) * 1.6 * (1 - u * u * .6);
+    }
+    p.vx = wind + (p.vx - wind) * e; p.vy = vt + (p.vy - vt) * e;
+    // 炸开和上升时一律在身后；只有升过头顶、散开约一秒并开始下落的，才允许少量飘到前面
+    if (!p.free && p.zt < 0) p.free = p.t > .5;
+    if (!p.free && p.t > .9 && p.vy < 0) p.free = p.y * 3 / (3 - p.z) > (guard ? Math.max(face.y + face.h * 1.2, head.y) : head.y) + .08;
+    if (p.free) p.z += (p.zt - p.z) * (1 - Math.exp(-dt * 3.5));
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const spin = 1 + speed * 2.5; p.rx += p.wx * spin * dt; p.ry += p.wy * dt; p.rz += p.wz * dt;
+    if (p.y * 3 / (3 - p.z) < -1.12 || p.t > 14) { ps[i] = ps[ps.length - 1]; ps.pop(); }
+  }
+  for (const r of ribbons) r.t += dt;
+  ribbons = ribbons.filter(r => r.t < 5.5);
+}
+
+/* ---------- 声音：全部现场合成 ---------- */
+let ac, noise, sound = true;
+function audio() {
+  if (ac) return ac.resume();
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  ac = new C(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+// 背景音乐：先放前奏，之后按整小节循环
+const SONG = { file: '',   // 公开版不带歌曲。有授权的音乐可放进本文件夹，在这里填文件名，并按乐曲改循环起止秒数
+  from: 1.52, to: 11.95, volume: .55 };
+let songGain;
+async function music() {
+  if (!SONG.file || !ac || songGain) return;
+  songGain = ac.createGain(); songGain.gain.value = sound ? SONG.volume : 0; songGain.connect(ac.destination);
+  try {
+    const res = await fetch(SONG.file); if (!res.ok) throw new Error('song ' + res.status);
+    const src = ac.createBufferSource(); src.buffer = await ac.decodeAudioData(await res.arrayBuffer());
+    src.loop = true; src.loopStart = SONG.from; src.loopEnd = SONG.to; src.connect(songGain); src.start();
+  } catch (e) { console.warn(e); }   // 没有音乐文件时只保留礼炮声
+}
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+function hiss(t, type, f, q, vol, dur) {
+  const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(b).connect(g).connect(ac.destination); s.start(t, R(.5)); s.stop(t + dur);
+}
+function pop(power, silver) {
+  if (!ac || !sound || ac.state !== 'running') return;
+  const t = ac.currentTime + .005, o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(42, t + .16);
+  g.gain.setValueAtTime(.7 * power, t); g.gain.exponentialRampToValueAtTime(.0001, t + .24);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .25);
+  hiss(t, 'bandpass', 1500, .6, .85 * power, .13); hiss(t + .01, 'lowpass', 700, .5, .5 * power, .3);
+  for (let i = 0; i < 26; i++) hiss(t + .08 + Math.pow(R(), 1.6) * 1.1, 'highpass', silver ? 6500 : 4200, .8, R(.012, .05) * power, R(.015, .05));
+}
+
+// 比心：两声轻柔的上行铃音
+function chime() {
+  if (!ac || !sound || ac.state !== 'running') return;
+  [[659.3, 0], [987.8, .07], [1318.5, .14]].forEach(([f, w]) => { const t = ac.currentTime + .005 + w, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .7); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .72); });
+}
+
+/* ---------- 比心 ---------- */
+// 双手比心：两食指尖相接、两拇指尖相接在下方，指根分开，食指向上拱起再落下（三角形手势没有这个拱）
+// 单手比心：拇指与食指尖交叠，其余三指收起。返回位置、大小，sure 表示形状很标准、一帧即可触发
+const loveState = { on: 0, last: -1e9, seen: -1e9, since: 0, prev: null, emit: 0 };
+function heartShape(marks, world, t) {
+  const r = vid.videoWidth / vid.videoHeight, L = loveState, dist = (a, b) => Math.hypot((a.x - b.x) * r, a.y - b.y);
+  if (marks.length > 1) {
+    const [a, b] = marks, s = Math.max(.02, (dist(a[0], a[9]) + dist(b[0], b[9])) / 2), mid = i => ({ x: (a[i].x + b[i].x) / 2, y: (a[i].y + b[i].y) / 2 });
+    const m = { t, I: dist(a[8], b[8]) / s, T: dist(a[4], b[4]) / s }, p = L.prev, dt = p ? t - p.t : 0; L.prev = m;
+    // 指尖仍在靠拢时，用当前速度预测稍后的间距
+    const lead = k => dt > 0 && dt < 150 ? m[k] + Math.max(-.35, Math.min(0, (m[k] - p[k]) / dt) * CFG.heartLeadMs) : m[k];
+    const I = Math.max(0, lead('I')), T = Math.max(0, lead('T')), top = mid(8), low = mid(4), tall = (low.y - top.y) / s, wide = dist(a[5], b[5]) / s, arch = (top.y - mid(6).y) / s;
+    const bend = world.slice(0, 2).reduce((v, w) => v + Math.hypot(w[8].x - w[0].x, w[8].y - w[0].y, w[8].z - w[0].z) / Math.hypot(w[5].x - w[0].x, w[5].y - w[0].y, w[5].z - w[0].z) / 2, 0);   // 击掌时食指是伸直的，比心时是弯的
+    if (DEBUG) L.dbg = [I, T, tall, wide, arch].map(v => +v.toFixed(2));
+    if (DEBUG) L.bend = +bend.toFixed(2);
+    if (bend < 1.52 && m.I < .95 && m.T < 1 && I < .6 && T < .75 && tall > .3 && tall < 1.3 && wide > .7 && arch > -.12) return { u: (top.x + low.x) / 2, v: (top.y + low.y) / 2, size: s, two: true, sure: I < .42 && T < .55 && tall > .45 && arch > 0 };
+  } else L.prev = null;
+  for (let i = 0; i < marks.length; i++) {
+    const w = world[i], d = (a, b) => Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y, w[a].z - w[b].z), palm = d(0, 9), rest = (d(12, 0) / palm + d(16, 0) / d(13, 0) + d(20, 0) / d(17, 0)) / 3;
+    const pinch = d(4, 8) / palm, index = d(8, 0) / d(5, 0), thumb = d(4, 0) / d(5, 0), m = marks[i];
+    if (DEBUG) L.dbg1 = [pinch, index, thumb, rest].map(v => +v.toFixed(2));
+    if (pinch < .42 && index > 1.15 && thumb > 1.15 && rest < 1 && m[8].y < m[0].y) return { u: (m[4].x + m[8].x) / 2, v: (m[4].y + m[8].y) / 2, size: dist(m[0], m[9]), two: false, sure: false };
+  }
+  return null;
+}
+// 返回 true 表示当前在比心，礼炮手势应让路
+function lovely(marks, world, t) {
+  const L = loveState; let h = heartShape(marks, world, t);
+  if (DEBUG && h) (window.boomSeen ||= []).push({ vt: +handW.extra.vt.toFixed(2), two: h.two, sure: h.sure, d: h.two ? L.dbg : L.dbg1, bend: L.bend, held: L.since ? t - L.since | 0 : 0, on: L.on });
+  if (h && !h.two && L.on && L.two) h = null;      // 双手比心松开时路过的捏合动作，不算继续比心
+  if (h && !!L.pend !== h.two) { L.pend = h.two; L.since = 0; }
+  if (h) {
+    L.since ||= t; L.seen = t; [L.x, L.y] = toWorld(h.u, h.v); L.unit = h.size * 2 / cover[3]; L.two = h.two;
+    if (!L.on && (h.sure || t - L.since >= (h.two ? 15 : 320)) && t - L.last > 500) { L.on = 1; L.last = t; L.emit = 0; L.at = performance.now(); L.fired = (L.fired || 0) + 1; love(L.x, L.y, L.unit * (h.two ? 1 : .8)); }
+  } else if (t - L.seen > 60) L.since = 0;
+  if (t - L.seen > 260) L.on = 0;                          // 容忍短暂漏检，不重复触发
+  return L.on || (h && h.two);
+}
+
+/* ---------- 手势：握拳蓄力，张开触发 ---------- */
+// 伸展度 = 四指指尖到手腕距离 / 指根到手腕距离（用三维坐标，不受手掌朝向影响）
+function openness(w) {
+  const d = (a, b) => Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y, w[a].z - w[b].z);
+  const f = [[8, 5], [12, 9], [16, 13], [20, 17]].map(([tip, mcp]) => d(tip, 0) / d(mcp, 0)), avg = (f[0] + f[1] + f[2] + f[3]) / 4;
+  return Math.max(...f) > 1.62 ? Math.max(avg, CFG.closed + .02) : avg;   // 有手指伸直（比如指人、比心）不算握拳
+}
+// 手甩得太快会糊掉或出画，模型认不出来。用低分辨率帧差补上：看左右两侧同时变化的面积
+const MW = 48, MH = 36; let mctx, prevG, motionT = 0;
+function motion(now) {
+  if (now - motionT < 28) return null; motionT = now;   // 高帧率摄像头也按约 30 帧比较
+  mctx ||= Object.assign(document.createElement('canvas'), { width: MW, height: MH }).getContext('2d', { willReadFrequently: true });
+  mctx.drawImage(film.length && film.at(-1).vt === stamp() ? gctx.canvas : vid, 0, 0, MW, MH); const d = mctx.getImageData(0, 0, MW, MH).data, g = new Float32Array(MW * MH);
+  let l = 0, r = 0; const c = (1 - (cover[0] + (head.x / aspect + 1) / 2 * cover[2])) * MW;
+  for (let i = 0; i < g.length; i++) {
+    g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+    if (prevG && i > MW * MH * .25 && Math.abs(g[i] - prevG[i]) > 22) { const x = i % MW - c; if (x < -MW * .1) l++; else if (x > MW * .1) r++; }
+  }
+  prevG = g; return [l / g.length, r / g.length];
+}
+const ges = { since: 0, armed: 0, n: 0, mixed: 0, last: -1e9, hold: 0, lost: [0, 0], seen: 0, two: -1e9, trail: [], gaps: [], kind: '' };
+// 击掌：两只张开的手快速靠拢。合上时模型往往只认出一只手，这时看它是否正好停在两手中间
+function clapped(opens, at, t) {
+  const g = ges.gaps = ges.gaps.filter(e => t - e.t < 480), last = g[g.length - 1];
+  if (at.length > 1) {
+    if (Math.min(...opens) < 1.28) { g.length = 0; return false; }
+    const gap = at.gap, far = Math.max(...g.map(e => e.gap), 0);
+    g.push({ t, gap, a: at[0], b: at[1] });
+    if (gap < CFG.clapGap && far - gap > .9) { g.length = 0; return true; }
+  } else if (at.length && last && opens[0] > 1.1) {
+    const e = g.reduce((m, q) => q.gap > m.gap ? q : m), sep = Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1]), [x, y] = at[0];
+    if (e.gap > 1.9 && Math.abs(x - (e.a[0] + e.b[0]) / 2) < sep * .27) { g.length = 0; return true; }
+  }
+  return false;
+}
+function gesture(opens, t, mo, at) {
+  if (clapped(opens, at, t) && t - ges.last > CFG.clapCoolMs) { ges.last = t; ges.armed = ges.n = 0; ges.lost = [0, 0]; ges.kind = 'c'; return 1; }
+  ges.kind = 'o';
+  // 150 毫秒内伸展度猛增，说明正在弹开，不必等手指完全伸直
+  ges.trail = ges.trail.filter(e => t - e.t < 150);
+  const low = Math.min(...ges.trail.map(e => e.v)), bar = ges.armed && low < 1 && ges.hold >= CFG.flingHoldMs ? CFG.snap : CFG.open;
+  for (const v of opens) ges.trail.push({ t, v });
+  const o = opens.filter(v => v > bar).length, c = opens.filter(v => v < CFG.closed).length;
+  if (c && !o) {
+    ges.since ||= t; ges.hold = t - ges.since;
+    if (t - ges.since >= CFG.armMs) { ges.n = t - ges.armed > CFG.armKeepMs ? c : Math.max(ges.n, c); ges.armed = t; }
+    ges.seen = t;
+  } else if (o || t - ges.seen > 75) ges.since = 0;   // 容忍一两帧的漏检
+  if (opens.length > 1) ges.two = t;
+  if (c) ges.lost = [0, 0];
+  else if (mo && Math.max(...mo) < .13) ges.lost = ges.lost.map((v, i) => v + mo[i]);   // 整个画面突变（如灯光、切镜头）不算
+  ges.mixed = o && c ? ges.mixed || t : 0;
+  const ready = ges.armed && t - ges.armed < CFG.armKeepMs;
+  const flung = Math.min(...ges.lost) >= CFG.fling && ges.hold >= CFG.flingHoldMs && t - ges.armed < 300;
+  if (ready && flung && t - ges.last > CFG.cooldownMs * .6) { ges.last = t; ges.armed = ges.n = 0; ges.lost = [0, 0]; return 1; }
+  if (ready && o && (!c || t - ges.mixed > 70) && t - ges.last > CFG.cooldownMs) {
+    const power = t - ges.two < 1200 ? 1 : .62;
+    ges.last = t; ges.armed = 0; ges.n = 0; return power;
+  }
+  if (!ready) ges.armed = 0;
+  return 0;
+}
+
+/* ---------- 视觉模型 ---------- */
+let handW, sceneW, lastVT = -1, handVT = -1, sceneVT = -1, sceneAt = 0, frameNo = 0, fired = 0, turn = 0, mode = 'auto';
+const hint = $('#hint');
+const say = (s, cls = '') => { if (hint.textContent !== s) hint.textContent = s; if (hint.className !== cls) hint.className = cls; };
+const shoot = power => { const silver = mode === 'auto' ? turn++ % 2 === 1 : mode === 'silver'; fire(silver, power); };
+
+// 识别放在两个后台线程：一个只管手（要快），一个管人像遮罩和人脸。画面渲染从不等待它们
+const WORKER = `
+let Factory;
+const make = async (C, fs, path, order, opt) => { for (const delegate of order) try { self.ModuleFactory = Factory; /* 库每建一个模型就会清掉它，需重新放回 */ return await C.createFromOptions(fs, { baseOptions: { modelAssetPath: path, delegate }, runningMode: 'VIDEO', ...opt }); } catch (e) { if (delegate === order[order.length - 1]) throw e; } };
+let hands, seg, face, n = 0, last = 0;
+onmessage = async ({ data: d }) => {
+  if (d.init) try {
+    const V = await import(d.lib + '/vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks(d.lib + '/wasm', true);
+    Factory = (await import(fs.wasmLoaderPath)).default;
+    if (d.init === 'hand') hands = await make(V.HandLandmarker, fs, d.hand, d.handOrder, { numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4 });
+    else {
+      seg = await make(V.ImageSegmenter, fs, d.seg, d.order, { outputConfidenceMasks: true, outputCategoryMask: false });
+      face = await make(V.FaceDetector, fs, d.face, ['CPU', 'GPU'], { minDetectionConfidence: .5 });
+    }
+    const c = new OffscreenCanvas(256, 192); c.getContext('2d').fillRect(0, 0, 256, 192);   // 预热，避免第一次识别卡顿
+    last = performance.now(); const b = c.transferToImageBitmap(); if (hands) hands.detectForVideo(b, last); else seg.segmentForVideo(b, last, () => {});
+    return postMessage({ ready: true });
+  } catch (e) { return postMessage({ error: String(e) }); }
+  const { bmp, t } = d, ts = last = Math.max(last + 1, performance.now()), out = { t }, tr = [];
+  try {
+    if (hands) { const r = hands.detectForVideo(bmp, ts); out.marks = r.landmarks; out.world = r.worldLandmarks; out.sides = (r.handedness || []).map(h => h[0] ? h[0].categoryName : ''); }
+    else {
+      if (n++ % 3 === 0) { const b = face.detectForVideo(bmp, ts).detections.map(x => x.boundingBox).filter(Boolean).sort((a, b) => b.width - a.width)[0];
+        if (b) out.box = [b.originX / bmp.width, b.originY / bmp.height, (b.originX + b.width) / bmp.width, (b.originY + b.height) / bmp.height]; }
+      seg.segmentForVideo(bmp, ts, r => { const m = r.confidenceMasks && r.confidenceMasks[r.confidenceMasks.length - 1]; if (!m) return;
+        const f = m.getAsFloat32Array(), u = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) u[i] = f[i] * 255;
+        out.mask = u; out.w = m.width; out.h = m.height; tr.push(u.buffer); });
+    }
+  } catch (e) { out.error = String(e); }
+  bmp.close(); postMessage(out, tr);
+};`;
+const workerURL = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
+function startWorker(kind, onResult) {
+  const w = new Worker(workerURL, { type: 'module' }); w.idle = false;
+  w.ready = new Promise((ok, no) => {
+    w.onerror = e => no(new Error(e.message || 'worker'));
+    w.onmessage = ({ data: d }) => { if (d.ready) { w.idle = true; ok(); } else if (d.error && !d.t) no(new Error(d.error)); else { w.idle = true; if (d.error) console.warn(d.error); else onResult(d); if (w === handW) sendHand(); } };
+  });
+  w.postMessage({ init: kind, lib: LIB, hand: HAND, handOrder: /hand=cpu/.test(location.search) ? ['CPU', 'GPU'] : ['GPU', 'CPU'], seg: SEG, face: FACE, order: /seg=gpu/.test(location.search) ? ['GPU', 'CPU'] : ['CPU', 'GPU'] }); return w;
+}
+function send(w, width, extra) {   // 线程空闲才发最新一帧，从不排队
+  w.idle = false; const t = performance.now();
+  if (w === handW && window.VideoFrame && CFG.direct) try {   // 直接移交视频帧，省掉一次缩放拷贝
+    const f = new VideoFrame(vid, { timestamp: t * 1000 }); w.extra = extra; return w.postMessage({ bmp: f, t }, [f]);
+  } catch (e) { CFG.direct = false; }
+  if (vid.videoHeight > vid.videoWidth) width = Math.round(width * .75);
+  createImageBitmap(vid, { resizeWidth: width, resizeHeight: Math.round(width * vid.videoHeight / vid.videoWidth), resizeQuality: 'low' })
+    .then(bmp => { w.extra = extra; w.postMessage({ bmp, t }, [bmp]); }, () => { w.idle = true; });
+}
+async function loadModels() {
+  handW = startWorker('hand', onHands); sceneW = startWorker('scene', onScene);
+  sceneW.ready.catch(e => console.warn(e));   // 只影响遮挡和避脸，加载失败也能玩
+  await handW.ready;
+}
+let mask8, cover8, tiny;
+function readMask(mask, w, h) {
+  mask8 = mask;
+  gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  // 刚炸开时手臂动得快、遮罩会慢半拍：把前几次的轮廓一起算进来，手臂经过的地方也挡住
+  let up = mask8; if (performance.now() - firedAt < 1200 && cover8?.length === mask8.length) { up = new Uint8Array(mask8.length); for (let i = 0; i < up.length; i++) up[i] = Math.max(mask8[i], cover8[i] * .8); }
+  cover8 = up;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, up); hasMask = true;
+  if (hasFace()) { head.init = true; head.x += (face.tx - head.x) * .4; head.y += (clamp(hairTop(w, h), -.5, .85) - head.y) * .4; return; }
+  // 没有人脸时退回到遮罩：从上往下找第一段够宽的人像，就是头顶
+  for (let y = 0, hit = 0; y < h; y += 2) {
+    let n = 0, sx = 0; for (let x = 0; x < w; x += 2) if (mask8[y * w + x] > 150) { n++; sx += x; }
+    hit = n * 2 > w * .07 ? hit + 1 : 0;
+    if (hit === 3) {
+      const [X, Y] = toWorld(sx / n / w, (y - 4) / h), k = head.init ? .12 : 1; head.init = true;
+      head.x += (clamp(X, -aspect * .8, aspect * .8) - head.x) * k; head.y += (clamp(Y, -.5, .85) - head.y) * k; break;
+    }
+  }
+}
+function onScene(d) {
+  if (d.box) readFace(d.box);
+  if (d.mask) readMask(d.mask, d.w, d.h);
+}
+// 贴手跟踪：识别结果总比画面晚几帧。记住每一帧的小灰度图，拿到结果后从“被识别的那一帧”开始，
+// 逐帧比对手所在的小块画面移动了多少，把骨架补到当前帧；两次识别之间也靠它跟手
+const GW = 160; let gctx, GH = 90, film = [];
+function grab() {
+  const vt = stamp(); if (vid.readyState < 2 || film.at(-1)?.vt === vt) return;
+  if (!tracked.length && !marksSeen) return;            // 画面里没有手就不花这份算力
+  const t0 = performance.now(); GH = Math.round(GW * vid.videoHeight / vid.videoWidth);
+  if (!gctx || gctx.canvas.height !== GH) film = [], gctx = Object.assign(document.createElement('canvas'), { width: GW, height: GH }).getContext('2d', { willReadFrequently: true });
+  gctx.drawImage(vid, 0, 0, GW, GH); const d = gctx.getImageData(0, 0, GW, GH).data, g = new Uint8Array(GW * GH), k = new Uint8ClampedArray(GW * GH);   // 亮度和肤色（偏红程度）各一张
+  for (let i = 0; i < g.length; i++) { const r = d[i * 4], n = d[i * 4 + 1], b = d[i * 4 + 2]; g[i] = (r + n * 2 + b) >> 2; k[i] = 128 + r * 2 - n - b; }
+  if (film.length && vt < film.at(-1).vt) film = [];
+  film.push({ vt, g, k }); if (film.length > 40) film.shift();
+  for (const h of tracked) follow(h, film.at(-1));
+  if (DEBUG) (window.boomGrab ||= []).push(performance.now() - t0);
+}
+function anchor(h, L, vt) {   // 在被识别的那一帧上取样，再追到最新一帧
+  const at = film.find(e => e.vt === vt); h.dx = h.dy = 0; h.pts = null; h.path = []; if (!at) return;
+  h.pts = []; for (const b of BONES) for (let n = 1; n < b.length; n++) for (const f of [0, .33, .67]) {   // 只沿骨骼取样，不混进背景
+    const p = L[b[n - 1]], q = L[b[n]], x = Math.round((p.x + (q.x - p.x) * f) * GW), y = Math.round((p.y + (q.y - p.y) * f) * GH);
+    if (x >= 0 && x < GW && y >= 0 && y < GH) h.pts.push([x, y, at.g[y * GW + x], at.k[y * GW + x]]);
+  }
+  h.path.push([vt, 0, 0]); for (const fr of film) if (fr.vt > vt) follow(h, fr);
+}
+function follow(h, fr) {
+  if (!h.pts?.length) return;
+  const gx = Math.round(h.dx + (h.sx || 0) * .5), gy = Math.round(h.dy + (h.sy || 0) * .5); let best = 1e9, bx = gx, by = gy;
+  const cost = (dx, dy) => { let c = 0, n = 0; for (const [x, y, v, w] of h.pts) { const X = x + dx, Y = y + dy; if (X >= 0 && X < GW && Y >= 0 && Y < GH) { const e = Y * GW + X; c += Math.min(60, Math.abs(fr.g[e] - v) * .5 + Math.abs(fr.k[e] - w)); n++; } } return n < h.pts.length * .4 ? 1e3 : c / n + Math.hypot(dx - gx, dy - gy) * .2; };
+  const look = (x, y) => { const c = cost(x, y); if (c < best) { best = c; bx = x; by = y; } };
+  for (let j = -18; j <= 18; j += 2) for (let i = -18; i <= 18; i += 2) look(gx + i, gy + j);
+  const cx = bx, cy = by; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) look(cx + i, cy + j);
+  let nx, ny;
+  if (best < 45) {
+    const sub = (l, r) => { const k = l + r - 2 * best; return k > .01 ? clamp((l - r) / (2 * k), -.5, .5) : 0; };
+    nx = bx + sub(cost(bx - 1, by), cost(bx + 1, by)); ny = by + sub(cost(bx, by - 1), cost(bx, by + 1));
+  } else { nx = h.dx + (h.sx || 0) * .8; ny = h.dy + (h.sy || 0) * .8; }      // 糊得认不出时按原速度滑行
+  h.sx = nx - h.dx; h.sy = ny - h.dy; h.dx = nx; h.dy = ny; h.path.push([fr.vt, nx, ny]);
+}
+// 手部骨架：21 个关节点加骨骼连线
+const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]], TIPS = [4, 8, 12, 16, 20];
+const hud = $('#hud'), hx = hud.getContext('2d'); let tracked = [], marksSeen = 0, flash = 0, hudDirty = false;
+const holdMs = () => Math.max(170, lag * 3);   // 识别变慢时骨架多停留一会儿，避免闪烁
+function trackHands(marks, op, sides, vt) {
+  marksSeen = marks.length;
+  const now = performance.now(), old = tracked.filter(h => now - h.seen < holdMs()), next = [];
+  const here = h => [h.to[0][0] - (h.dx || 0) / GW / cover[2] * 2 * aspect, h.to[0][1] - (h.dy || 0) / GH / cover[3] * 2];
+  marks.forEach((L, i) => {
+    const to = L.map(q => toWorld(q.x, q.y)), far = h => { const p = here(h); return Math.hypot(p[0] - to[0][0], p[1] - to[0][1]); }, near = old.filter(h => !next.includes(h)).sort((a, b) => far(a) - far(b))[0];
+    const h = near && far(near) < .6 ? near : { at: to.map(q => [...q]), a: 0, fist: 0 };
+    if (DEBUG && h.path?.length && h.lm) { const e = h.path.find(p => p[0] === vt); if (e) { const c = l => [0, 5, 9, 13, 17].reduce((a, k) => [a[0] + l[k].x / 5, a[1] + l[k].y / 5], [0, 0]), a = c(h.lm), b = c(L), ex = (b[0] - a[0]) * GW, ey = (b[1] - a[1]) * GH, pw = Math.hypot((L[9].x - L[0].x) * GW, (L[9].y - L[0].y) * GH); (window.boomErr ||= []).push([Math.hypot(ex, ey) / pw, Math.hypot(ex - e[1], ey - e[2]) / pw]); } }
+    h.lm = L; anchor(h, L, vt);
+    h.to = to; h.seen = now; h.open = op[i]; h.side = sides?.[i] || ''; next.push(h);
+  });
+  tracked = next.concat(old.filter(h => !next.includes(h)));
+}
+// 左手英文，右手中文
+const ZH = { Open: '张开', Fist: '握拳', Heart: '比心', Tracking: '识别中' };
+const handLabel = (side, state) => side === 'Right' ? '右手  ' + ZH[state] : (side ? side + '  ' : '') + state;
+function drawHands(dt) {
+  if (!tracked.length) { if (hudDirty) { hx.clearRect(0, 0, 1e5, 1e5); hudDirty = false; } return; }
+  hudDirty = true;
+  const d = Math.min(devicePixelRatio || 1, level ? 1.25 : 2), W = innerWidth, H = innerHeight, now = performance.now();
+  if (hud.width !== Math.round(W * d) || hud.height !== Math.round(H * d)) { hud.width = Math.round(W * d); hud.height = Math.round(H * d); }
+  hx.setTransform(d, 0, 0, d, 0, 0); hx.clearRect(0, 0, W, H); hx.lineCap = hx.lineJoin = 'round'; flash *= Math.exp(-dt * 5);
+  for (const h of tracked) {
+    const live = now - h.seen < holdMs(); h.a += ((live ? loveState.on ? .35 : 1 : 0) - h.a) * (1 - Math.exp(-dt * (live ? 24 : 12)));
+    h.fist += ((h.open < CFG.closed ? 1 : 0) - h.fist) * (1 - Math.exp(-dt * 18));
+    if (h.a < .02 && !live) continue;
+    const ox = -(h.dx || 0) / GW / cover[2] * 2 * aspect, oy = -(h.dy || 0) / GH / cover[3] * 2, far = Math.hypot(h.to[9][0] + ox - h.at[9][0], h.to[9][1] + oy - h.at[9][1]);
+    const k = clamp(far / .025, .45, 1);                       // 手在动就直接贴上去；几乎不动时才轻微滤掉抖动
+    const P = h.at.map((q, i) => { q[0] += (h.to[i][0] + ox - q[0]) * k; q[1] += (h.to[i][1] + oy - q[1]) * k; return [(q[0] / aspect + 1) / 2 * W, (1 - q[1]) / 2 * H]; });
+    const size = Math.hypot(P[9][0] - P[0][0], P[9][1] - P[0][1]), u = clamp(size / 90, .7, 1.5), tint = `255,${255 - 78 * h.fist | 0},${255 - 34 * h.fist | 0}`;
+    const path = ids => { hx.beginPath(); ids.forEach((i, n) => n ? hx.lineTo(...P[i]) : hx.moveTo(...P[i])); };
+    hx.globalAlpha = h.a; 
+    path([0, 1, 5, 9, 13, 17]); hx.closePath(); hx.fillStyle = `rgba(${tint},${.08 + .12 * h.fist + .3 * flash})`; hx.fill();
+    hx.strokeStyle = `rgba(${tint},.82)`; hx.lineWidth = 1.3 * u; for (const [c, lw] of [['rgba(30,10,25,.28)', 3.4], [`rgba(${tint},.85)`, 1.3]]) { hx.strokeStyle = c; hx.lineWidth = lw * u; for (const b of BONES) { path(b); hx.stroke(); } }
+    P.forEach(([x, y], i) => {
+      const tip = TIPS.includes(i); hx.beginPath(); hx.arc(x, y, (tip ? 3.6 : 2) * u, 0, 7);
+      if (tip) { hx.fillStyle = 'rgba(50,25,42,.55)'; hx.fill(); hx.stroke(); } else { hx.fillStyle = `rgb(${tint})`; hx.fill(); }
+    });
+    const state = loveState.on ? 'Heart' : h.open < CFG.closed ? 'Fist' : h.open > CFG.open ? 'Open' : 'Tracking', x = Math.max(...P.map(q => q[0])) + 12, y = Math.min(...P.map(q => q[1])) + 10;
+    hx.font = '500 12px -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif'; hx.fillStyle = `rgba(${tint},.95)`; hx.fillText(handLabel(h.side, state), Math.min(x, W - 84), Math.max(y, 14));
+  }
+  hx.globalAlpha = 1; tracked = tracked.filter(h => h.a > .02 || now - h.seen < holdMs());
+}
+// 两手的位置，以及以手掌大小为单位的间距
+function handGap(m) {
+  const r = vid.videoWidth / vid.videoHeight, at = m.map(h => [h[9].x * r, h[9].y]); if (m.length < 2) return at; const d = (a, b) => Math.hypot((a.x - b.x) * r, a.y - b.y);
+  at.gap = d(m[0][9], m[1][9]) / Math.max(.02, (d(m[0][0], m[0][9]) + d(m[1][0], m[1][9])) / 2); return at;
+}
+function onHands({ marks, world, sides, t }) {
+  const now = performance.now(), op = world.map(openness), gt = window.boomSlow ? handW.extra.vt * 1000 + 1e6 : t; govern(now - t, now);
+  const loving = lovely(marks, world, gt);
+  if (loving) { Object.assign(ges, { since: 0, armed: 0, n: 0, hold: 0, lost: [0, 0], trail: [], gaps: [] }); ges.last = Math.max(ges.last, gt - CFG.clapCoolMs + 250); }   // 比心和松开的瞬间不放礼炮
+  const power = loving ? 0 : gesture(op, gt, handW.extra.mo, handGap(marks));
+  if (power) { fired++; flash = 1; shoot(power); }
+  trackHands(marks, op, sides, handW.extra.vt);
+  if (DEBUG) DEBUG.push({ love: loveState.on, loves: loveState.fired || 0, d2: marks.length > 1 ? loveState.dbg : 0, d1: loveState.dbg1, gap: handGap(marks).gap?.toFixed(2), kind: ges.kind, T: t | 0, mo: handW.extra.mo && handW.extra.mo.map(v => +v.toFixed(3)), hold: ges.hold | 0, armed: ges.armed > 0, t: +handW.extra.vt.toFixed(2), op: op.map(v => +v.toFixed(2)), power, ms: now - t });
+  if (loveState.on) say('Heart', 'off');
+  else if (ges.armed) say('Now open', fired > 2 ? 'off' : 'armed');
+  else if (fired > 2) say(hint.textContent, 'off');
+  else if (now - ges.last > 1500) say(marks.length ? 'Make fists at your chest' : 'Bring both hands into view');
+  else say('Again: fists, then open', now - ges.last < 500 ? 'off' : '');
+}
+let shown = -1, media = -1; const stamp = () => shown >= 0 ? shown : vid.currentTime;   // 当前画面的帧时间，同一帧只处理一次
+function sendHand() {
+  const vt = stamp(); if (handW?.idle && vt !== handVT && vid.readyState > 1) { handVT = vt; send(handW, 480, { vt, mo: motion(performance.now()) }); }
+}
+// 摄像头新画面一到就送去识别，不等下一次屏幕刷新
+function onCameraFrame(_, meta) { shown = meta.mediaTime === media ? shown + 1e-4 : meta.mediaTime; media = meta.mediaTime; grab(); sendHand(); vid.requestVideoFrameCallback(onCameraFrame); }
+function see() {
+  if (vid.readyState < 2) return;
+  const vt = stamp();
+  grab(); sendHand();
+  if (sceneW?.idle && vt !== sceneVT && performance.now() - sceneAt > (performance.now() - firedAt < 1200 ? 40 : CFG.sceneMs * QUALITY[level][2]))   // 炸开的一秒内尽快刷新人像轮廓
+     { sceneVT = vt; sceneAt = performance.now(); send(sceneW, 320); }
+  if (vt === lastVT) return;
+  lastVT = vt; frameNo++;
+  gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid); hasVid = true;
+  if (frameNo % 20 === 1) {   // 让纸屑的明暗和色温跟随环境光
+    tiny ||= Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });
+    tiny.drawImage(vid, 0, 0, 8, 8); const d = tiny.getImageData(0, 0, 8, 8).data, s = [0, 0, 0];
+    for (let i = 0; i < 256; i++) if (i % 4 < 3) s[i % 4] += d[i] / 64 / 255;
+    light = s.map((v, i) => light[i] + (clamp(.5 + v * .95, .55, 1.12) - light[i]) * .4);
+  }
+}
+
+/* ---------- 渲染 ---------- */
+function shared(u) {
+  gl.uniform1i(u.uMask, 1); gl.uniform4fv(u.uCover, cover); gl.uniform2f(u.uRes, cv.width, cv.height);
+  gl.uniform1f(u.uHasMask, hasMask ? 1 : 0); const who = person(); gl.uniform4f(u.uBody, who.x, who.y, stage ? who.w : 0, who.h); gl.uniform1f(u.uAspect, aspect); gl.uniform3fv(u.uLight, light);
+}
+function drawConfetti() {
+  const live = ps.filter(p => p.t >= 0).sort((a, b) => a.z - b.z); if (!live.length) return;
+  live.forEach((p, i) => data.set([p.x, p.y, p.z, p.vx, p.vy, p.vz, p.rx, p.ry, p.rz, p.w, p.h, p.round, 1, ...p.c], i * STR));
+  gl.useProgram(conf.p); shared(conf.u); gl.uniform1f(conf.u.uShutter, CFG.shutter);
+  gl.bindVertexArray(confVAO); gl.bindBuffer(gl.ARRAY_BUFFER, confBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, live.length * STR);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, live.length);
+}
+function drawHearts() {
+  const live = hearts.filter(h => h.t >= 0); if (!live.length) return;
+  live.forEach((h, i) => heartData.set([h.x, h.y, .2, h.s * h.grow, h.r, h.w, h.a, ...h.c], i * HS));
+  gl.useProgram(heartP.p); shared(heartP.u); gl.bindVertexArray(heartVAO); gl.bindBuffer(gl.ARRAY_BUFFER, heartBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, heartData, 0, live.length * HS);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, live.length);
+}
+function drawRibbons() {
+  if (!ribbons.length) return;
+  gl.useProgram(rib.p); shared(rib.u); gl.bindVertexArray(ribVAO); gl.bindBuffer(gl.ARRAY_BUFFER, ribBuf);
+  for (const r of ribbons) {
+    if (r.t < 0) continue;
+    // 每个节点以不同初速沿同一方向射出，带子随之被拉开；阻力耗尽后一起飘落
+    const go = (1 - Math.exp(-r.k * r.t)), fall = r.vt * (r.t - go / r.k), slack = Math.min(1, r.t / .7), pts = [];
+    for (let i = 0; i < RP; i++) {
+      const f = i / (RP - 1), v = .42 + .58 * f, curl = slack * (.012 + .03 * slack * Math.min(1, r.t / 2));
+      const ang = f * 15 + r.ph + r.t * 2.6, drop = fall * (.8 + .5 * f) + slack * .28 * f * f * Math.min(1, r.t);
+      pts.push([r.x + r.vx * v * go + Math.sin(ang) * curl + Math.sin(r.t * 1.3 + r.ph) * .05 * slack, r.y + r.vy * v * go - drop + Math.cos(ang * 1.1) * curl * .8]);
+    }
+    for (let i = 0; i < RP; i++) {
+      const f = i / (RP - 1), A = pts[Math.max(0, i - 1)], B = pts[Math.min(RP - 1, i + 1)], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / L, ny = (B[0] - A[0]) / L;
+      const tw = f * 20 + r.ph + r.t * 4, w = r.w * (.3 + .7 * Math.abs(Math.cos(tw))), [x, y] = pts[i];
+      const shade = .55 + .55 * Math.pow(Math.abs(Math.sin(tw * .5 + 1)), 3), a = .94 * Math.min(1, f * 10, (1 - f) * 10) * clamp((5.5 - r.t) / .8, 0, 1);
+      ribData.set([x - nx * w, y - ny * w, shade, a, r.z, x + nx * w, y + ny * w, shade, a, r.z], i * 10);
+    }
+    gl.uniform3fv(rib.u.uTint, r.c);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribData); gl.drawArrays(gl.TRIANGLE_STRIP, 0, RP * 2);
+  }
+}
+let prev = performance.now(), nextDemo = prev + 500, stage = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (stage) {   // 没有彩片时跟随摄像头约 30 帧即可，把显卡留给识别
+    sendHand(); const gap = ps.length || ribbons.length || hearts.length ? QUALITY[level][1] : 32; if (now - prev < gap - 5) return;
+  }
+  const dt = clamp((now - prev) / 1000, 0, .08); prev = now;
+  layout();
+  if (stage) see();
+  else if (!calm && now > nextDemo) { nextDemo = now + 4600; fire(turn++ % 2 === 1, 1); }
+  if (loveState.on && !calm && (loveState.emit += dt) > .14 && performance.now() - loveState.at > 1300) { loveState.emit = 0; heart(loveState.x, loveState.y, loveState.unit); }   // 保持比心就持续冒爱心
+  if (!window.boomFreeze) for (let i = 0; i < 2; i++) step(dt / 2, now / 1000);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(bg.p); gl.uniform1i(bg.u.uVid, 0); gl.uniform4fv(bg.u.uCover, cover); gl.uniform1f(bg.u.uHasVid, hasVid ? 1 : 0); gl.uniform1f(bg.u.uAspect, aspect);
+  gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawRibbons(); drawConfetti(); drawHearts(); drawHands(dt);
+}
+
+/* ---------- 启动 ---------- */
+// 调试：?video=文件名 用同目录视频代替摄像头
+const testVideo = new URLSearchParams(location.search).get('video');
+const DEBUG = testVideo && (window.boomLog = []);
+if (DEBUG) window.boomLove = (sec, x = 0, y = -.35, u = .3) => { hearts = []; love(x, y, u); window.boomFreeze = true; for (let t = 0; t < sec; t += 1 / 120) step(1 / 120, t); }, window.boomHearts = () => hearts, window.boomLoveState = loveState, window.boomShape = heartShape, window.boomTrack = { anchor, follow, set: (f, h) => { film = f; GH = h; } }; if (DEBUG) window.boomFace = face; if (DEBUG) window.boomMask = v => hasMask = v; if (DEBUG) window.boomRibbons = () => ribbons; if (DEBUG) window.boomNoFace = () => face.seen = -1e9; window.boomCFG = CFG; window.boomReset = () => Object.assign(ges, { since: 0, armed: 0, n: 0, mixed: 0, last: -1e9, hold: 0, lost: [0, 0], seen: 0, two: -1e9, trail: [], gaps: [] }); window.boomLevel = () => [level, lag | 0]; window.boomReady = () => handW.idle; window.boomSong = () => ({ state: ac?.state, gain: songGain?.gain.value }); window.boomPs = () => ps; window.boomAt = (sec, silver) => { ps = []; ribbons = []; fire(silver, 1); window.boomFreeze = true; for (let t = 0; t < sec; t += 1 / 120) step(1 / 120, t); };
+const WHY = {
+  NotAllowedError: 'Camera access was blocked. Allow the camera in the site settings next to the address bar, then try again.',
+  NotFoundError: 'No camera found. Connect one, then try again.',
+  NotReadableError: 'Another app is using the camera. Close it, then try again.',
+};
+// 打开网页就在后台加载模型，点按钮时基本已就绪
+let loading = loadModels(); loading.catch(() => {});
+$('#go').onclick = async () => {
+  const go = $('#go'), err = $('#err'); err.hidden = true; go.disabled = true; go.textContent = 'Opening…'; audio();
+  try {
+    if (testVideo && /^[\w.-]+$/.test(testVideo)) { vid.src = testVideo; vid.loop = true; }
+    else {
+      if (!navigator.mediaDevices) throw Object.assign(new Error(), { msg: 'Browsers only allow the camera on https or localhost pages. Open this page from one of those.' });
+      vid.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: PHONE ? 30 : 60 } } })
+        .catch(e => { if (e.name === 'OverconstrainedError') return navigator.mediaDevices.getUserMedia({ video: true }); throw e; });
+    }
+    await vid.play();
+  } catch (e) {
+    err.textContent = INAPP ? OPEN_OUT : e.msg || WHY[e.name] || 'The camera did not open (' + e.name + '). Reload the page and try again.'; err.hidden = false; go.disabled = false; go.textContent = 'Try again'; return;
+  }
+  music(); vid.requestVideoFrameCallback?.(onCameraFrame); stage = true; ps = []; ribbons = []; turn = 0; $('#intro').hidden = true; hint.hidden = $('#bar').hidden = false;
+  stayAwake();
+  // 切到别的应用再回来，摄像头可能已被系统收回
+  vid.srcObject?.getVideoTracks()[0]?.addEventListener('ended', () => { hint.hidden = false; say('The camera stopped. Reload the page to continue.'); });
+  say('Loading hand tracking…');
+  const slow = [setTimeout(() => say('Still loading. The first visit downloads about 20 MB.'), 12000), setTimeout(() => say('Hand tracking is taking too long. Your network may block Google. You can still tap to fire.'), 45000)];
+  loading?.then(() => slow.forEach(clearTimeout), () => slow.forEach(clearTimeout));
+  try { await (loading ||= loadModels()); } catch (e) { loading = null; console.error(e); say('Hand tracking could not load. Your network may block Google. You can still tap to fire.'); }
+};
+let awake; async function stayAwake() { try { awake = await navigator.wakeLock?.request('screen'); } catch { /* 省电模式下会被拒绝，不影响使用 */ } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stage) { vid.play().catch(() => {}); stayAwake(); } });
+if (INAPP) $('#note').textContent = OPEN_OUT;
+else if (PHONE) $('#note').textContent = 'Prop your phone up so both hands are free. Video stays on this device.';
+cv.onclick = () => { audio(); shoot(1); };
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && !e.repeat) { e.preventDefault(); audio(); shoot(1); } });
+$('#modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; for (const x of $('#modes').children) x.setAttribute('aria-pressed', x === b); };
+$('#snd').onclick = e => { sound = !sound; if (songGain) songGain.gain.setTargetAtTime(sound ? SONG.volume : 0, ac.currentTime, .04); e.currentTarget.setAttribute('aria-pressed', sound); };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
